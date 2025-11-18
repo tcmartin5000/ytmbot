@@ -47,6 +47,16 @@ class YTMusicWrapper:
     # Passed to the NowPlayingWrapper, this gets called whenever the system's currently playing media changes.
     def __on_change_callback(self, media_info):
         if media_info != None and media_info.title != None and media_info.artist != None:
+            # Remove the current song from the queue.
+            playlist_id = self.__get_playlist_id()
+            playlist = self.ytmusic.get_playlist(playlistId=playlist_id)
+            for track in playlist:
+                if track["title"] == self.current_song["title"] and track["author"] == self.current_song["author"]:
+                    self.ytmusic.remove_playlist_items(track["videoId"])
+                    break
+            else:
+                print("Error removing " + self.current_song["title"] + " - " + self.current_song["author"] + " from the queue.")
+            # Change the current song.
             self.current_song["title"] = media_info.title
             self.current_song["author"] = media_info.artist
 
@@ -74,7 +84,7 @@ class YTMusicWrapper:
         playlist_id = self.__get_playlist_id()
         found_now_playing = False
         # Arbitrary buffer of 5 just in case there's some lag time on the deletion of songs. Don't think there will be, though.
-        playlist = self.ytmusic.get_playlist(id=playlist_id, limit=number_of_songs+5)
+        playlist = self.ytmusic.get_playlist(playlistId=playlist_id, limit=number_of_songs+5)
         for track in playlist:
             if not found_now_playing and (track["title"] != self.current_song["title"] or track["author"] != self.current_song["author"]):
                 continue
