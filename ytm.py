@@ -8,6 +8,8 @@ class YTMusicWrapper:
     PLAYLIST_DESCRIPTION = "Playlist to house the queue for the YouTube Music Twitch bot."
     BROWSER_COOKIE_LOCATION = "browser.json"
     APPLICATION_NAME = "LibreWolf"
+    YOUTUBE_LINK_PREFIXES = {"watch?v=", "youtu.be/"}
+    YOUTUBE_LINK_TERMINATORS = {"?", "&", "/"}
     
     # Theoretically there's an OAuth option but it seems to be broken atm if the issues page on GitHub is anything to go by. Use this instead: https://ytmusicapi.readthedocs.io/en/stable/setup/browser.html
     # In my experience, a private browsing session is ideal, the cookie seems to expire super fast if you don't do that.
@@ -60,6 +62,26 @@ class YTMusicWrapper:
             self.current_song["title"] = media_info.title
             self.current_song["author"] = media_info.artist
 
+    def __parse_yt_url(self, input_query):
+        # Find prefix and remove.
+        starting_index = -1
+        for prefix in self.YOUTUBE_LINK_PREFIXES:
+            starting_index = input_query.find(prefix)
+            if starting_index != -1:
+                starting_index = starting_index + len(prefix)
+        # Is not a valid YouTube link.
+        if starting_index == -1:
+            return False
+        # Is valid, update string.
+        input_query = input_query[starting_index:]
+        # Remove query params if they're even there.
+        ending_index = -1
+        for terminator in self.YOUTUBE_LINK_TERMINATORS:
+            ending_index = input_query.find(terminator)
+            if ending_index != -1:
+                input_query = input_query[0:ending_index]
+        return input_query
+
     # If input is a valid watch ID, add that watch ID to queue. Else, pull the top search result for the query and add that. Assuming song is not already there.
     def add_to_queue(self, input_query):
         playlist_id = self.__get_playlist_id()
@@ -67,8 +89,10 @@ class YTMusicWrapper:
         video_id = None
         try:
             # Is valid video ID?
-            song = self.ytmusic.get_song(input_query)
-            video_id = input_query
+            if not self.__parse_yt_url(input_query):
+                raise Exception("Not a URL.")
+            # Is valid YT Music ID?
+            song = self.ytmusic.get_song(video_id)
         except:
             # No, do search.
             search_results = self.ytmusic.search(query=input_query, filter="songs")
