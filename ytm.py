@@ -50,7 +50,7 @@ class YTMusicWrapper:
             # Remove the current song from the queue.
             playlist_id = self.__get_playlist_id()
             playlist = self.ytmusic.get_playlist(playlistId=playlist_id)
-            for track in playlist:
+            for track in playlist["tracks"]:
                 if track["title"] == self.current_song["title"] and track["author"] == self.current_song["author"]:
                     self.ytmusic.remove_playlist_items(track["videoId"])
                     break
@@ -60,20 +60,28 @@ class YTMusicWrapper:
             self.current_song["title"] = media_info.title
             self.current_song["author"] = media_info.artist
 
-    # If input is a valid watch ID, add that watch ID to queue. Else, pull the top search result for the query and add that.
+    # If input is a valid watch ID, add that watch ID to queue. Else, pull the top search result for the query and add that. Assuming song is not already there.
     def add_to_queue(self, input_query):
         playlist_id = self.__get_playlist_id()
+        song = None
+        video_id = None
         try:
+            # Is valid video ID?
             song = self.ytmusic.get_song(input_query)
-            print("Input is a valid watch ID, adding to playlist.")
-            self.ytmusic.add_playlist_items(playlist_id, input_query)
-            return "➕ " + song["videoDetails"]["title"] + " - " + song["videoDetails"]["author"]
+            video_id = input_query
         except:
-            print("Input is not a valid watch ID, executing search instead.")
+            # No, do search.
             search_results = self.ytmusic.search(query=input_query, filter="songs")
-            self.ytmusic.add_playlist_items(playlist_id, [search_results[0]['videoId']])
             song = self.ytmusic.get_song(search_results[0]['videoId'])
-            return "➕ " + song["videoDetails"]["title"] + " - " + song["videoDetails"]["author"]
+            video_id = search_results[0]['videoId']
+        # Check if song is already in the next 10 songs in the queue. If so, reject request.
+        playlist = self.ytmusic.get_playlist(playlistId=playlist_id, limit=10)
+        for track in playlist["tracks"]:
+            if track["videoId"] == video_id:
+                return "This song is already in queue. Try a different request."
+        # Add to queue.
+        self.ytmusic.add_playlist_items(playlist_id, input_query)
+        return "➕ " + song["videoDetails"]["title"] + " - " + song["videoDetails"]["author"]
 
     def read_queue(self, number_of_songs):
         output_queue = list()
@@ -85,7 +93,7 @@ class YTMusicWrapper:
         found_now_playing = False
         # Arbitrary buffer of 5 just in case there's some lag time on the deletion of songs. Don't think there will be, though.
         playlist = self.ytmusic.get_playlist(playlistId=playlist_id, limit=number_of_songs+5)
-        for track in playlist:
+        for track in playlist["tracks"]:
             if not found_now_playing and (track["title"] != self.current_song["title"] or track["author"] != self.current_song["author"]):
                 continue
             # Now playing track matches the track we've just found.
