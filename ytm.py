@@ -46,14 +46,17 @@ class YTMusicWrapper:
         
         return playlist_id
     
-    # Passed to the NowPlayingWrapper, this gets called whenever the system's currently playing media changes.
+    # Passed to the NowPlayingWrapper, this gets called whenever the system's currently playing media changes. May need to type this param but it doesn't like that rn for some reason so we'll try not to first.
     def __on_change_callback(self, media_info):
         if media_info != None and media_info.title != None and media_info.artist != None:
             # Remove the current song from the queue.
             playlist_id = self.__get_playlist_id()
             playlist = self.ytmusic.get_playlist(playlistId=playlist_id)
             for track in playlist["tracks"]:
-                if track["title"] == self.current_song["title"] and track["author"] == self.current_song["author"]:
+                # We're going to cross our fingers that there are no duplicate titles. Besides, if there are, we've already run into a bug.
+                # Artists do not show up right through Now Playing on YouTube because it pulls channel names and frankly I don't care enough
+                # to solve that problem.
+                if track["title"] == self.current_song["title"]:
                     self.ytmusic.remove_playlist_items(track["videoId"])
                     break
             else:
@@ -107,10 +110,10 @@ class YTMusicWrapper:
         self.ytmusic.add_playlist_items(playlist_id, input_query)
         return "➕ " + song["videoDetails"]["title"] + " - " + song["videoDetails"]["author"]
 
-    def read_queue(self, number_of_songs):
+    def read_queue(self, number_of_songs: int):
         output_queue = list()
         # If invalid input, just go for 10 songs.
-        if type(number_of_songs) != int or number_of_songs > 10 or number_of_songs < 1:
+        if number_of_songs > 10 or number_of_songs < 1:
             number_of_songs = 10
         counter = number_of_songs
         playlist_id = self.__get_playlist_id()
