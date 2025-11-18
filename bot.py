@@ -2,20 +2,31 @@ from twitchAPI.twitch import Twitch
 from twitchAPI.oauth import UserAuthenticator
 from twitchAPI.type import AuthScope, ChatEvent
 from twitchAPI.chat import Chat, EventData, ChatMessage, ChatSub, ChatCommand
+from ytm import YTMusicWrapper
 import asyncio
 
 APP_ID = 'app_id'
 APP_SECRET = 'app_secret'
 USER_SCOPE = [AuthScope.CHAT_READ, AuthScope.CHAT_EDIT]
 TARGET_CHANNEL = 'tkftguillotine'
+YTM_INSTANCE = YTMusicWrapper()
 
 async def on_ready(ready_event: EventData):
     print('Bot is ready to work, joining channels.')
     await ready_event.chat.join_room(TARGET_CHANNEL)
-    # Other init tasks go here.
 
 async def on_message(msg: ChatMessage):
-    print(f'in {msg.room.name}, {msg.user.name} said: {msg.text}')
+    if msg.text[0:4] == "!sr ":
+        YTM_INSTANCE.add_to_queue(msg.text[4:])
+        print(f'{msg.user.name} requested song: {msg.text[4:]}')
+
+    if msg.text[0:7] == "!queue ":
+        YTM_INSTANCE.read_queue(int(msg.text[7:]))
+        print(f'{msg.user.name} requested queue.')
+
+    if msg.text[0:6] == "!song ":
+        YTM_INSTANCE.get_now_playing()
+        print(f'{msg.user.name} requested current song.')
 
 async def run():
     # Authenticate app/user with Twitch. Will require browser flow.
