@@ -2,6 +2,7 @@ from twitchAPI.twitch import Twitch
 from twitchAPI.oauth import UserAuthenticator
 from twitchAPI.type import AuthScope, ChatEvent
 from twitchAPI.chat import Chat, EventData, ChatMessage, ChatSub, ChatCommand
+from py_now_playing import PyNowPlaying
 from ytm import YTMusicWrapper
 import asyncio
 
@@ -9,23 +10,36 @@ APP_ID = 'app_id'
 APP_SECRET = 'app_secret'
 USER_SCOPE = [AuthScope.CHAT_READ, AuthScope.CHAT_EDIT]
 TARGET_CHANNEL = 'tkftguillotine'
-YTM_INSTANCE = YTMusicWrapper()
+APPLICATION_NAME = "LibreWolf"
+ytm_instance = None
 
 async def on_ready(ready_event: EventData):
-    print('Bot is ready to work, joining channels.')
     await ready_event.chat.join_room(TARGET_CHANNEL)
+    # This is way easier to await here than anywhere else even if it's not really logical to have it organized here. Oh well.
+    now_playing = None
+    apps = await PyNowPlaying.get_active_app_user_model_ids()
+    print(apps)
+    for app in apps:
+        if app["Name"] == APPLICATION_NAME:
+            now_playing = await PyNowPlaying.create(aumid=app["AppID"])
+            break
+        else:
+            raise Exception("Application not currently playing media.\nCurrent applications playing media include:\n" + str(apps))
+    ytm_instance = YTMusicWrapper(now_playing)
+    print('Bot is ready to work, channel joined.')
+
 
 async def on_message(msg: ChatMessage):
     if msg.text[0:4] == "!sr ":
-        YTM_INSTANCE.add_to_queue(msg.text[4:])
+        ytm_instance.add_to_queue(msg.text[4:])
         print(f'{msg.user.name} requested song: {msg.text[4:]}')
 
     if msg.text[0:7] == "!queue ":
-        YTM_INSTANCE.read_queue(int(msg.text[7:]))
+        ytm_instance.read_queue(int(msg.text[7:]))
         print(f'{msg.user.name} requested queue.')
 
     if msg.text[0:6] == "!song":
-        YTM_INSTANCE.get_now_playing()
+        ytm_instance.get_now_playing()
         print(f'{msg.user.name} requested current song.')
 
 async def run():
@@ -44,7 +58,7 @@ async def run():
     chat.start()
 
     try:
-        input('Presse ENTER to close this application\\n')
+        input('Presse ENTER to close this application\n')
     finally:
         chat.stop()
         await twitch.close()
