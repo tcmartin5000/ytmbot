@@ -24,7 +24,7 @@ async def on_message(msg: ChatMessage):
         YTM_INSTANCE.read_queue(int(msg.text[7:]))
         print(f'{msg.user.name} requested queue.')
 
-    if msg.text[0:6] == "!song ":
+    if msg.text[0:6] == "!song":
         YTM_INSTANCE.get_now_playing()
         print(f'{msg.user.name} requested current song.')
 
