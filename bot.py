@@ -11,10 +11,21 @@ APP_SECRET = 'app_secret'
 USER_SCOPE = [AuthScope.CHAT_READ, AuthScope.CHAT_EDIT]
 TARGET_CHANNEL = 'tkftguillotine'
 APPLICATION_NAME = "LibreWolf"
-ytm_instance: YTMusicWrapper = None
+ytm_instance = None
 
 async def on_ready(ready_event: EventData):
     await ready_event.chat.join_room(TARGET_CHANNEL)
+    # This is way easier to await here than anywhere else even if it's not really logical to have it organized here. Oh well.
+    now_playing = None
+    apps = await PyNowPlaying.get_active_app_user_model_ids()
+    print(apps)
+    for app in apps:
+        if app["Name"] == APPLICATION_NAME:
+            now_playing = await PyNowPlaying.create(aumid=app["AppID"])
+            break
+        else:
+            raise Exception("Application not currently playing media.\nCurrent applications playing media include:\n" + str(apps))
+    ytm_instance = YTMusicWrapper(now_playing)
     print('Bot is ready to work, channel joined.')
 
 
