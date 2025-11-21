@@ -60,7 +60,7 @@ async def run():
     chat.start()
 
     try:
-        input('Presse ENTER to close this application\n')
+        input('Press ENTER to close this application\n')
     finally:
         chat.stop()
         await twitch.close()
