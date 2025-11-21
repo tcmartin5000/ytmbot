@@ -1,0 +1,4 @@
+py_now_playing==0.2.0rc1
+python-dotenv==1.2.1
+twitchapi==4.5.0
+ytmusicapi==1.11.1
