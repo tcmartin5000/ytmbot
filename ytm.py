@@ -35,7 +35,6 @@ class YTMusicWrapper:
             playlist_file = open(self.PLAYLIST_FILE_NAME, 'r')
             playlist_id = playlist_file.read()
             playlist_file.close()
-            print(f"Playlist ID file exists, ID is {playlist_id}")
             try:
                 self.ytmusic.get_playlist(playlist_id)
             except:
@@ -49,9 +48,7 @@ class YTMusicWrapper:
     
     # This gets called whenever the system's currently playing media changes. Except annoyingly, sometimes like three times for no reason.
     def __on_change_callback(self, unused_winrt_session_info, media_info: MediaInfo):
-        print("On change callback function called.")
         if media_info != None and media_info.title != None and media_info.title != self.current_song["title"]:
-            print(f"Values are as follows: title: {media_info.title}")
             # Remove the current song from the queue.
             playlist_id = self.__get_playlist_id()
             playlist = self.ytmusic.get_playlist(playlistId=playlist_id)
@@ -60,20 +57,16 @@ class YTMusicWrapper:
                 # Should trigger on the subsequent loop after deletion and we'll be good.
                 if song_deleted:
                     # Change the current song.
-                    print(f"Changing current song to: {media_info.title}")
                     self.current_song["title"] = media_info.title
                     self.current_song["videoId"] = track["videoId"]
                     break
                 # Importantly, since video title (and by extension media_info.title) and song title don't always match, we have to match
                 # video ID and not title or we'll miss a lot.
                 if track["videoId"] == self.current_song["videoId"]:
-                    print(f"Eliminating {track["title"]} by {track["artists"]}")
                     self.ytmusic.remove_playlist_items(playlistId=playlist_id, videos=[track])
                     song_deleted = True
             else:
                 print(f"Error removing {self.current_song["title"]} from the queue.")
-        else:
-            print("Media changed to something not in queue, doing nothing.")
 
     def __parse_yt_url(self, input_query):
         # Find prefix and remove.
@@ -82,24 +75,18 @@ class YTMusicWrapper:
             index = input_query.find(prefix)
             # Goal is to find the furthest forward point of a prefix such that anything after that is video ID.
             if index != -1 and index > starting_index:
-                print(f"Found prefix at {index}, setting to remove at {index + len(prefix)}")
                 starting_index = index + len(prefix)
-        print(f"Starting index to remove: {starting_index}")
         # Is not a valid YouTube link.
         if starting_index == -1:
             return False
         # Is valid, update string.
         input_query = input_query[starting_index:]
-        print(f"New query is {input_query}")
         # Remove query params if they're even there.
         ending_index = -1
         for terminator in self.YOUTUBE_LINK_TERMINATORS:
             ending_index = input_query.find(terminator)
             if ending_index != -1:
-                print(f"Ending index to remove: {ending_index}")
                 input_query = input_query[0:ending_index]
-                print(f"New query is {input_query}")
-        print(f"Final video ID: {input_query}")
         return input_query
 
     # If input is a valid watch ID, add that watch ID to queue. Else, pull the top search result for the query and add that. Assuming song is not already there.
@@ -107,32 +94,28 @@ class YTMusicWrapper:
         playlist_id = self.__get_playlist_id()
         song = None
         video_id = None
-        print(f"Input query is\n{input_query}")
         try:
             # Is valid video ID?
             video_id = self.__parse_yt_url(input_query)
             if not video_id:
                 raise Exception("Not a URL.")
-            # Is valid YT Music ID?
-            print(f"Video ID found is {video_id}, checking song validity.")
+            # Is a song or a YT video?
             song = self.ytmusic.get_song(video_id)
-            print(f"Input query is valid URL for song {song["videoDetails"]["title"]}.")
+            if song["playabilityStatus"]["status"] != "OK":
+                raise Exception("Not a song.")
         except:
-            print("Invalid as a video ID. Performing search.")
             # No, do search.
             search_results = self.ytmusic.search(query=input_query, filter="songs")
             if len(search_results) == 0:
                 return f"⛔ There are no results for your requested song."
             song = self.ytmusic.get_song(search_results[0]['videoId'])
             video_id = search_results[0]['videoId']
-            print(f"Search retrieved video ID {search_results[0]['videoId']} to song {song["videoDetails"]["title"]}")
         # Check if song is already in the next 10 songs in the queue. If so, reject request.
         playlist = self.ytmusic.get_playlist(playlistId=playlist_id, limit=10)
         for track in playlist["tracks"]:
             if track["videoId"] == video_id:
                 return "This song is already in queue. Try a different request."
         # Add to queue.
-        print(f"Adding to queue {song["videoDetails"]["title"]}")
         self.ytmusic.add_playlist_items(playlist_id, [video_id])
         return f"➕ {song["videoDetails"]["title"]} - {song["videoDetails"]["author"]}"
 
