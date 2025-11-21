@@ -1,57 +1,36 @@
-from ytmusicapi import YTMusic, OAuthCredentials
+from ytmusicapi import YTMusic
 from py_now_playing import PyNowPlaying, MediaInfo
-from functools import reduce
-import os.path
 
 class YTMusicWrapper:
-    PLAYLIST_FILE_NAME = 'playlistid.txt'
     PLAYLIST_TITLE = "Twitch Bot Queue"
     PLAYLIST_DESCRIPTION = "Playlist to house the queue for the YouTube Music Twitch bot."
     BROWSER_COOKIE_LOCATION = "browser.json"
-    APPLICATION_NAME = "LibreWolf"
     YOUTUBE_LINK_PREFIXES = {"watch?v=", "youtu.be/"}
     YOUTUBE_LINK_TERMINATORS = {"?", "&", "/"}
     
     # Theoretically there's an OAuth option but it seems to be broken atm if the issues page on GitHub is anything to go by. Use this instead: https://ytmusicapi.readthedocs.io/en/stable/setup/browser.html
     # In my experience, a private browsing session is ideal, the cookie seems to expire super fast if you don't do that.
-    def __init__(self, now_playing: PyNowPlaying):
+    def __init__(self, now_playing: PyNowPlaying, playlist_id: str):
         self.ytmusic = YTMusic(self.BROWSER_COOKIE_LOCATION)
         self.now_playing = now_playing
+        self.playlist_id = self.__validate_or_create_playlist_id(playlist_id)
         self.current_song = self.__init_now_playing()
         self.now_playing.register_media_properties_changed_callback(self.__on_change_callback)
 
-    # Create a playlist and store the ID in a local text file.
-    def __create_playlist(self, playlist_id):
-        playlist_id = self.ytmusic.create_playlist(title=self.PLAYLIST_TITLE, description=self.PLAYLIST_DESCRIPTION)
-        playlist_file = open(self.PLAYLIST_FILE_NAME, 'w')
-        playlist_file.write(playlist_id)
-        playlist_file.close()
-        print("Playlist created, written to file.")
-        
-    # Get the ID for the queue playlist from the stored file, or if not exist/invalid, create the playlist.
-    def __get_playlist_id(self):
-        playlist_id = ''
-        if os.path.isfile(self.PLAYLIST_FILE_NAME):
-            playlist_file = open(self.PLAYLIST_FILE_NAME, 'r')
-            playlist_id = playlist_file.read()
-            playlist_file.close()
-            try:
-                self.ytmusic.get_playlist(playlist_id)
-            except:
-                print("Invalid playlist ID, creating playlist.")
-                self.__create_playlist(playlist_id)
-        else:
-            print("Playlist ID file does not exist, creating playlist.")
-            self.__create_playlist(playlist_id)
-        
+    # If ID not exist/invalid, create the playlist.
+    def __validate_or_create_playlist_id(self, playlist_id):
+        try:
+            self.ytmusic.get_playlist(playlist_id)
+        except:
+            print("Invalid playlist ID, creating playlist.")
+            playlist_id = self.ytmusic.create_playlist(title=self.PLAYLIST_TITLE, description=self.PLAYLIST_DESCRIPTION)
         return playlist_id
     
     # This gets called whenever the system's currently playing media changes. Except annoyingly, sometimes like three times for no reason.
     def __on_change_callback(self, unused_winrt_session_info, media_info: MediaInfo):
         if media_info != None and media_info.title != None and media_info.title != self.current_song["title"]:
             # Remove the current song from the queue.
-            playlist_id = self.__get_playlist_id()
-            playlist = self.ytmusic.get_playlist(playlistId=playlist_id)
+            playlist = self.ytmusic.get_playlist(playlistId=self.playlist_id)
             song_deleted = False
             for track in playlist["tracks"]:
                 # Should trigger on the subsequent loop after deletion and we'll be good.
@@ -63,7 +42,7 @@ class YTMusicWrapper:
                 # Importantly, since video title (and by extension media_info.title) and song title don't always match, we have to match
                 # video ID and not title or we'll miss a lot.
                 if track["videoId"] == self.current_song["videoId"]:
-                    self.ytmusic.remove_playlist_items(playlistId=playlist_id, videos=[track])
+                    self.ytmusic.remove_playlist_items(playlistId=self.playlist_id, videos=[track])
                     song_deleted = True
             else:
                 print(f"Error removing {self.current_song["title"]} from the queue.")
@@ -91,7 +70,6 @@ class YTMusicWrapper:
 
     # If input is a valid watch ID, add that watch ID to queue. Else, pull the top search result for the query and add that. Assuming song is not already there.
     def add_to_queue(self, input_query):
-        playlist_id = self.__get_playlist_id()
         song = None
         video_id = None
         try:
@@ -111,12 +89,12 @@ class YTMusicWrapper:
             song = self.ytmusic.get_song(search_results[0]['videoId'])
             video_id = search_results[0]['videoId']
         # Check if song is already in the next 10 songs in the queue. If so, reject request.
-        playlist = self.ytmusic.get_playlist(playlistId=playlist_id, limit=10)
+        playlist = self.ytmusic.get_playlist(playlistId=self.playlist_id, limit=10)
         for track in playlist["tracks"]:
             if track["videoId"] == video_id:
                 return "This song is already in queue. Try a different request."
         # Add to queue.
-        self.ytmusic.add_playlist_items(playlist_id, [video_id])
+        self.ytmusic.add_playlist_items(self.playlist_id, [video_id])
         return f"➕ {song["videoDetails"]["title"]} - {song["videoDetails"]["author"]}"
 
     def __format_queue(self, output_queue):
@@ -133,10 +111,9 @@ class YTMusicWrapper:
         if number_of_songs > 10 or number_of_songs < 1:
             number_of_songs = 10
         counter = number_of_songs
-        playlist_id = self.__get_playlist_id()
         past_first_loop = False
         # Arbitrary buffer of 5 just in case there's some lag time on the deletion of songs. Don't think there will be, though.
-        playlist = self.ytmusic.get_playlist(playlistId=playlist_id, limit=number_of_songs+5)
+        playlist = self.ytmusic.get_playlist(playlistId=self.playlist_id, limit=number_of_songs+5)
         for track in playlist["tracks"]:
             if past_first_loop:
                 if counter != 0:
@@ -151,13 +128,11 @@ class YTMusicWrapper:
         return self.__format_queue(output_queue)
     
     def __init_now_playing(self):
-        playlist_id = self.__get_playlist_id()
-        playlist=self.ytmusic.get_playlist(playlistId=playlist_id, limit=1)
+        playlist=self.ytmusic.get_playlist(playlistId=self.playlist_id, limit=1)
         return {"title": playlist["tracks"][0]["title"], "videoId": playlist["tracks"][0]["videoId"]}
                 
     def get_now_playing(self):
-        playlist_id = self.__get_playlist_id()
-        playlist = self.ytmusic.get_playlist(playlistId=playlist_id, limit=1)
+        playlist = self.ytmusic.get_playlist(playlistId=self.playlist_id, limit=1)
         return f"🎵 {playlist["tracks"][0]["title"]} - {self.ytmusic.get_song(playlist["tracks"][0]["videoId"])["videoDetails"]["author"]}"
         # If you prefer to use local data, uncomment the following line and use that instead, however artist data is missing because it's usually messed up on now playing.
         # return self.current_song["title"]

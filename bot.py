@@ -4,13 +4,17 @@ from twitchAPI.type import AuthScope, ChatEvent
 from twitchAPI.chat import Chat, EventData, ChatMessage, ChatSub, ChatCommand
 from py_now_playing import PyNowPlaying
 from ytm import YTMusicWrapper
+from dotenv import load_dotenv
+import os
 import asyncio
 
-APP_ID = 'app_id'
-APP_SECRET = 'app_secret'
+load_dotenv()
+APP_ID = os.getenv("TWITCH_APP_ID")
+APP_SECRET = os.getenv("TWITCH_APP_SECRET")
 USER_SCOPE = [AuthScope.CHAT_READ, AuthScope.CHAT_EDIT]
-TARGET_CHANNEL = 'tkftguillotine'
-APPLICATION_ID = "83C1C0F3FA8524B1"
+TARGET_CHANNEL = os.getenv("TARGET_CHANNEL")
+WINDOWS_APP_ID = os.getenv("WINDOWS_APP_ID")
+PLAYLIST_ID = os.getenv("PLAYLIST_ID")
 ytm_instance = None
 
 async def on_ready(ready_event: EventData):
@@ -18,12 +22,12 @@ async def on_ready(ready_event: EventData):
     # This is way easier to await here than anywhere else even if it's not really logical to have it organized here. Oh well.
     now_playing = None
     try:
-        now_playing = await PyNowPlaying.create(aumid=APPLICATION_ID)
+        now_playing = await PyNowPlaying.create(aumid=WINDOWS_APP_ID)
     except:
         print("Application ID is invalid, please try a different ID.")
         exit()
     global ytm_instance
-    ytm_instance = YTMusicWrapper(now_playing)
+    ytm_instance = YTMusicWrapper(now_playing, PLAYLIST_ID)
     print('Bot is ready to work, channel joined.')
 
 async def on_song_request(cmd: ChatCommand):
